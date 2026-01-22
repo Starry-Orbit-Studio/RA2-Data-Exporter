@@ -1,0 +1,50 @@
+# filters.yaml - 定义要提取的具体单位ID
+
+# 步兵白名单
+infantry_units:
+  whitelist:
+    - E1          # 动员兵
+    - GHOST       # 磁能突击队
+    - SHK         # 磁爆步兵
+    - ENGINEER    # 工程师
+    - IVAN        # 疯狂伊文
+    - DESO        # 辐射工兵
+    - DOG         # 警犬
+    - SPY         # 间谍
+    - TANY        # 谭雅
+    - BORIS       # 鲍里斯
+    - YURIPR      # 尤里X
+  # 黑名单（可选），优先级高于白名单
+  # blacklist:
+  #  - CIV1
+
+# 载具白名单
+vehicle_units:
+  whitelist:
+    - HTNK        # 犀牛坦克
+    - APOC        # 天启坦克
+    - V3          # V3火箭车
+    - ZEP         # 基洛夫飞艇
+    - DRON        # 恐怖机器人
+    - MTNK        # 灰熊坦克
+    - MGTK        # 多功能步兵车
+    - CARRIER     # 航空母舰
+    - DTRUCK      # 恐怖分子
+    - PRISM       # 光棱坦克
+    - MIRAGE      # 幻影坦克
+  
+# 建筑白名单
+building_units:
+  whitelist:
+    - GAPOWR      # 发电厂
+    - GAREFN      # 矿石精炼厂
+    - GAPILE      # 兵营
+    - GAWEAP      # 作战实验室
+    - GACNST      # 建造总厂
+    - NAPOWR      # 磁能反应堆
+    - NAREFN      # 奴隶矿场
+    - NABNKR      # 战斗碉堡
+    - NAWEAP      # 苏军作战实验室
+    - NACNST      # 苏军建造总厂
+    - YAYARD      # 尤里战车工厂
+    - YABRCK      # 尤里兵营

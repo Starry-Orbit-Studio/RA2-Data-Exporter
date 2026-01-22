@@ -1,0 +1,13 @@
+# mappings.yaml - 用于将INI原始值转换为人类可读的名称
+
+# 护甲类型映射
+armor_types:
+  none: "肉体"
+  light: "轻甲"
+  medium: "中甲"
+  heavy: "重甲"
+  wood: "木制建筑"
+  steel: "钢结构建筑"
+  concrete: "混凝土建筑"
+  special_1: "特殊装甲1"
+  special_2: "特殊装甲2"
