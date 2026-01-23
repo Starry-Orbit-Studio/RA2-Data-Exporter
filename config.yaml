@@ -13,8 +13,8 @@ global:
     art: "artes.ini"
 
   # CSF文件名
-  csf_path: "ra2md.csf"
-  
+  csf_path: "."
+
   # 输出的JSON文件路径
   output_json_path: "./wiki_data.json"
   
