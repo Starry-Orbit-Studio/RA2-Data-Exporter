@@ -5,12 +5,14 @@
 # -------------------
 global:
   # 您的游戏/Mod的根目录，请根据实际情况修改
-  ini_root: "D:/Extreme Starry" # 示例路径
+  ini_root: "E:/Extreme Starry" # 示例路径
   
-  # 入口INI文件名，通常是rules(md).ini
-  main_ini_file: "rulesemd.ini" # 示例文件名，根据Mod修改
+  # 入口INI文件名
+  inis:
+    rules: "ruleses.ini"
+    art: "artes.ini"
 
-  # CSF文件名，通常是rules(md).ini
+  # CSF文件名
   csf_path: "ra2md.csf"
   
   # 输出的JSON文件路径
@@ -64,6 +66,14 @@ targets:
               follow:
                 fields:
                   versus: { key: "Verses", type: "float_array" }
+      image:
+        type: "relation"
+        lookup_keys: ["Image", "$ID"] # 回退查找：Image -> 自身ID
+        in_ini: "art"                 # 跨转到 art.ini
+        follow:
+          fields:
+            cameo: { key: "Cameo", type: "string" }
+            alt_cameo: { key: "AltCameo", type: "string" }
 
   # 目标2：提取载具单位
   - name: "Vehicles"

@@ -29,7 +29,7 @@ class WikiExtractor:
         )
 
         print("2. 正在使用 'ra2ini' 库解析所有INI文件...")
-        self.ini_data: INI = self._load_ini_data()
+        self.inis: INI = self._load_ini_data()
 
         print("3. 正在使用 'ra2csf' 库解析所有CSF文件...")
         self.csf_data: CSF = self._load_csf_data()
@@ -61,26 +61,20 @@ class WikiExtractor:
         """使用ra2ini库加载主INI文件及其所有#include。"""
         global_config = self.config.get("global", {})
         ini_root = Path(global_config.get("ini_root", "."))
-        main_ini_file = global_config.get("main_ini_file")
+        ini_map = global_config.get("inis", {})
 
-        if not main_ini_file:
-            raise ValueError("错误: 配置文件中必须指定 'global.main_ini_file'。")
+        if not ini_map:
+            raise ValueError("错误: 配置文件中必须指定 'global.inis'。")
 
-        main_ini_path = ini_root / main_ini_file
+        loaded_inis = {}
+        load_config = LoadConfig(policy=IncludePolicy.RELATIVE, search_paths=[ini_root])
 
-        # 1. 明确使用 RELATIVE 策略，这是最符合逻辑的。
-        # 2. 将 Mod 根目录作为备用搜索路径，增加鲁棒性。
-        load_config = LoadConfig(
-            policy=IncludePolicy.RELATIVE,
-            search_paths=[ini_root] # 将Mod根目录添加到搜索路径
-        )
-
-        print(f"  - 从入口文件 '{main_ini_path}' 开始解析...")
-        print(f"  - Include 策略: {load_config.policy.name}")
-        print(f"  - 额外搜索路径: {[str(p) for p in load_config.search_paths]}")
-
-        # 调用 ra2ini.INI.from_file，它会自动处理所有嵌套的 #include
-        return INI.from_file(main_ini_path, config=load_config)
+        for nickname, filename in ini_map.items():
+            path = ini_root / filename
+            print(f"  - 正在加载 {nickname}: {path}")
+            loaded_inis[nickname] = INI.from_file(path, config=load_config)
+        
+        return loaded_inis
 
     def _load_csf_data(self) -> CSF:
         """根据配置加载单个或目录中的所有 CSF 文件。"""
@@ -124,12 +118,15 @@ class WikiExtractor:
         self.json_output[target_name] = {}
         section_ids = self._get_section_ids_for_target(target_config)
 
+        start_ini_key = target_config.get("from_sections", {}).get("in_ini", "rules")
+        start_ini = self.inis.get(start_ini_key)
         print(f"  - 找到 {len(section_ids)} 个待处理的节。")
         for section_id in section_ids:
-            if section_id in self.ini_data:
+            if section_id in start_ini:
                 section_data = self._extract_fields(
-                    self.ini_data[section_id],
-                    target_config["fields"]
+                    start_ini[section_id],
+                    target_config["fields"],
+                    start_ini_key
                 )
                 self.json_output[target_name][section_id] = section_data
             else:
@@ -139,21 +136,22 @@ class WikiExtractor:
         """根据配置（注册表、过滤器）获取要处理的节ID列表。"""
         from_config = target_config.get("from_sections", {})
         registry_name = from_config.get("registry")
-        
-        if not registry_name or registry_name not in self.ini_data:
-            print(f"  - 警告: 找不到注册表节 '[{registry_name}]'，此目标将被跳过。")
+        ini_key = from_config.get("in_ini", "rules")
+        target_ini = self.inis.get(ini_key)
+
+        if not target_ini or registry_name not in target_ini:
+            print(f"  - 警告: 找不到注册表节 '[{registry_name}]' (在 INI: {ini_key} 中)。")
             return []
 
         # 从注册表获取所有ID
-        all_ids = {val.data for val in self.ini_data[registry_name].registration_list}
+        all_ids = {val.data for val in target_ini[registry_name].registration_list}
 
         # 应用过滤器
         filter_key = from_config.get("filter_key")
         if filter_key and filter_key in self.filters:
-            filter_config = self.filters[filter_key]
-            whitelist = set(filter_config.get("whitelist", []))
-            blacklist = set(filter_config.get("blacklist", []))
-
+            filter_cfg = self.filters[filter_key]
+            whitelist = set(filter_cfg.get("whitelist", []))
+            blacklist = set(filter_cfg.get("blacklist", []))
             if whitelist:
                 all_ids = all_ids.intersection(whitelist)
             if blacklist:
@@ -161,7 +159,7 @@ class WikiExtractor:
 
         return sorted(list(all_ids))
 
-    def _extract_fields(self, section: Section, fields_config: Dict[str, Any]) -> Dict[str, Any]:
+    def _extract_fields(self, section: Section, fields_config: Dict[str, Any], current_ini_key: str) -> Dict[str, Any]:
         """
         从单个Section中根据配置递归提取所有字段。
         这是整个提取器的核心。
@@ -171,58 +169,68 @@ class WikiExtractor:
             field_type = field_config.get("type", "string")
 
             if field_type == "relation":
-                result[field_name] = self._handle_relation(section, field_config)
+                # 将当前的 INI 标识符传下去，方便后续查找
+                result[field_name] = self._handle_relation(section, field_config, current_ini_key)
             else:
-                key = field_config.get("key")
-                if key and key in section:
-                    value = section[key]
+                keys_to_try = field_config.get("keys", [])
+                if "key" in field_config:
+                    keys_to_try = [field_config["key"]]
+                
+                raw_value = None
+                for k in keys_to_try:
+                    if k == "$ID": # 特殊占位符：使用节的名字本身
+                        raw_value = section.name
+                        break
+                    if k in section:
+                        raw_value = section[k].data
+                        break
+                
+                if raw_value is not None:
                     result[field_name] = self._transform_value(
-                        value.data, field_type, field_config.get("map_name")
+                        raw_value, field_type, field_config.get("map_name")
                     )
         return result
 
-    def _handle_relation(self, section: Section, rel_config: Dict[str, Any]) -> Any:
+    def _handle_relation(self, section: Section, rel_config: Dict[str, Any], current_ini_key: str) -> Any:
         """处理关系追溯，包括单关系和多关系列表。"""
         is_multiple = rel_config.get("multiple", False)
         follow_config = rel_config.get("follow")
+        # 决定去哪个 INI 找，如果不写，默认保持在当前的 INI
+        target_ini_key = rel_config.get("in_ini", current_ini_key)
+        target_ini = self.inis.get(target_ini_key)
 
-        if not follow_config:
+        if not follow_config or not target_ini:
             return None
 
-        def process_single_relation(relation_id: str) -> Optional[Dict[str, Any]]:
-            """
-            辅助函数，处理单个关系ID的追溯逻辑。
-            """
-            # --- 核心改动：直接在整个INI数据中查找节名 ---
-            if relation_id in self.ini_data:
-                related_section = self.ini_data[relation_id]
-                # 递归提取
-                return self._extract_fields(related_section, follow_config["fields"])
-            else:
-                # 增加警告，便于调试
-                # print(f"  - 提示: 在追溯关系时，找不到节 '[{relation_id}]' (来自节 '{section.name}')。")
-                return None
+        def get_target_section_id(config: Dict[str, Any]) -> List[str]:
+            """从当前节中获取目标节的 ID。"""
+            # 支持回退查找目标 ID
+            keys = config.get("lookup_keys", [])
+            if "key" in config:
+                keys = [config["key"]]
+            
+            for k in keys:
+                if k == "$ID": return [section.name]
+                if k in section: return [section[k].data]
+            return []
 
+        # 获取需要跳转的目标 ID 列表
         if is_multiple:
-            # 处理多关系列表 (例如 weapons)
-            results = []
-            keys = rel_config.get("keys", [])
-            for key in keys:
-                if key in section:
-                    relation_id = section[key].data
-                    # 调用辅助函数处理
-                    related_data = process_single_relation(relation_id)
-                    if related_data:
-                        results.append(related_data)
-            return results
+            ids = []
+            for k in rel_config.get("keys", []):
+                if k in section: ids.append(section[k].data)
         else:
-            # 处理单关系 (例如 warhead)
-            key = rel_config.get("key")
-            if key and key in section:
-                relation_id = section[key].data
-                # 调用辅助函数处理
-                return process_single_relation(relation_id)
-            return None
+            ids = get_target_section_id(rel_config)
+
+        # 执行跳转解析
+        results = []
+        for rid in ids:
+            if rid in target_ini:
+                # 递归调用 _extract_fields，注意更新当前的 INI key
+                data = self._extract_fields(target_ini[rid], follow_config["fields"], target_ini_key)
+                if data: results.append(data)
+        
+        return results if is_multiple else (results[0] if results else None)
 
     def _transform_value(self, value: str, transform_type: str, map_name: Optional[str] = None) -> Any:
         """根据类型对原始字符串值进行转换。"""
