@@ -72,8 +72,8 @@ targets:
         in_ini: "art"                 # 跨转到 art.ini
         follow:
           fields:
-            cameo: { key: "Cameo", type: "string" }
-            alt_cameo: { key: "AltCameo", type: "string" }
+            cameo: { keys: ["CameoPCX", "Cameo"], type: "string" }
+            alt_cameo: { keys: ["AltCameoPCX", "AltCameo"], type: "string" }
 
   # 目标2：提取载具单位
   - name: "Vehicles"
@@ -82,7 +82,7 @@ targets:
       filter_key: "vehicle_units"
 
     fields:
-      name: { key: "Name", type: "string" }
+      name: { key: "UIName", type: "csf" }
       cost: { key: "Cost", type: "integer" }
       hp: { key: "Strength", type: "integer" }
       armor: { key: "Armor", type: "map", map_name: "armor_types" }
@@ -107,6 +107,14 @@ targets:
               follow:
                 fields:
                   versus: { key: "Verses", type: "float_array" }
+      image:
+        type: "relation"
+        lookup_keys: ["Image", "$ID"] # 回退查找：Image -> 自身ID
+        in_ini: "art"                 # 跨转到 art.ini
+        follow:
+          fields:
+            cameo: { keys: ["CameoPCX", "Cameo"], type: "string" }
+            alt_cameo: { keys: ["AltCameoPCX", "AltCameo"], type: "string" }
 
   # 目标3：提取建筑
   - name: "Buildings"
@@ -115,10 +123,18 @@ targets:
       filter_key: "building_units"
 
     fields:
-      name: { key: "Name", type: "string" }
+      name: { key: "UIName", type: "csf" }
       cost: { key: "Cost", type: "integer" }
       hp: { key: "Strength", type: "integer" }
       armor: { key: "Armor", type: "map", map_name: "armor_types" }
       power_provided: { key: "Power", type: "integer" }
       power_drain: { key: "PowerDrain", type: "integer" }
       tech_level: { key: "TechLevel", type: "integer" }
+      image:
+        type: "relation"
+        lookup_keys: ["Image", "$ID"] # 回退查找：Image -> 自身ID
+        in_ini: "art"                 # 跨转到 art.ini
+        follow:
+          fields:
+            cameo: { keys: ["CameoPCX", "Cameo"], type: "string" }
+            alt_cameo: { keys: ["AltCameoPCX", "AltCameo"], type: "string" }

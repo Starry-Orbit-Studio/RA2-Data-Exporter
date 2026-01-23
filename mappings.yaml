@@ -3,11 +3,11 @@
 # 护甲类型映射
 armor_types:
   none: "肉体"
-  light: "轻甲"
+  flak: "轻甲"
   medium: "中甲"
   heavy: "重甲"
-  wood: "木制建筑"
-  steel: "钢结构建筑"
-  concrete: "混凝土建筑"
+  wood: "木甲"
+  steel: "钢甲"
+  concrete: "混凝土"
   special_1: "特殊装甲1"
   special_2: "特殊装甲2"
