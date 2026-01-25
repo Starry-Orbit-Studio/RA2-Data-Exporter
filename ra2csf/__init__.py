@@ -29,7 +29,7 @@ ra2csf - 一个专为《红色警戒2》设计的，健壮且灵活的 Python �
 import collections.abc
 import io
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Dict, List, Optional, Union
 
@@ -64,10 +64,15 @@ class CSF(collections.abc.Mapping):
     它的键是标签名 (str)，值是 Label 对象。
     """
 
+    _PLACEHOLDER_RE = re.compile(r"<&\s*([^>]+?)\s*>")
+
     def __init__(self, labels: Optional[Dict[str, Label]] = None):
         self._labels: Dict[str, Label] = labels if labels is not None else {}
         # 创建一个从 小写键 -> 原始大小写键 的映射，用于快速、不区分大小写的查找
         self._key_map: Dict[str, str] = {k.lower(): k for k in self._labels}
+        # 在初始化结束时，解析所有值中的占位符
+        if self._labels:
+            self._resolve_all_placeholders()
 
     def __getitem__(self, key: str) -> Label:
         try:
@@ -97,6 +102,68 @@ class CSF(collections.abc.Mapping):
 
     def __repr__(self) -> str:
         return f"<CSF collection with {len(self)} labels>"
+
+    def _resolve_all_placeholders(self):
+        """
+        遍历所有标签，解析并替换形如 <&OtherLabel> 的占位符。
+        这个过程是递归的，并能处理循环引用和不存在的键。
+        """
+        resolved_cache: Dict[str, str] = {}
+
+        def _resolve_value(label_name: str, resolution_path: set) -> str:
+            """
+            递归解析单个标签的值，使用缓存和循环检测。
+            """
+            try:
+                # 利用 __getitem__ 实现不区分大小写的查找
+                label_obj = self[label_name]
+                canonical_name = label_obj.name
+            except KeyError:
+                # 如果占位符引用的键不存在，此异常将被捕获并处理
+                raise
+
+            # 1. 检查缓存
+            if canonical_name in resolved_cache:
+                return resolved_cache[canonical_name]
+
+            # 2. 检查循环引用
+            if canonical_name in resolution_path:
+                path_str = " -> ".join(list(resolution_path) + [canonical_name])
+                print(f"警告: 检测到循环引用，解析中断: {path_str}")
+                return label_obj.value  # 返回原始值以中断循环
+
+            resolution_path.add(canonical_name)
+
+            # 3. 定义替换函数并执行替换
+            def replacer(match):
+                placeholder_key = match.group(1).strip()
+                try:
+                    # 递归解析占位符
+                    return _resolve_value(placeholder_key, resolution_path)
+                except KeyError:
+                    print(f"警告: 在解析 '{canonical_name}' 时，找不到占位符引用的标签: '{placeholder_key}'")
+                    return match.group(0)  # 返回原始占位符
+
+            resolved_value = self._PLACEHOLDER_RE.sub(replacer, label_obj.value)
+
+            # 4. 清理路径并缓存结果
+            resolution_path.remove(canonical_name)
+            resolved_cache[canonical_name] = resolved_value
+            return resolved_value
+
+        # 创建一组带有解析后值的新 Label 对象
+        updated_labels: Dict[str, Label] = {}
+        for name, current_label in self._labels.items():
+            try:
+                resolved_string = _resolve_value(name, set())
+                # 使用 dataclasses.replace 创建一个新的、不可变的 Label 实例
+                updated_labels[name] = replace(current_label, value=resolved_string)
+            except Exception as e:
+                print(f"错误: 解析标签 '{name}' 的占位符时发生意外错误: {e}")
+                updated_labels[name] = current_label # 保留原始标签
+
+        # 原子性地更新内部标签字典
+        self._labels = updated_labels
 
     @classmethod
     def from_file(cls, path: Union[str, Path]) -> "CSF":
@@ -143,8 +210,6 @@ class CSF(collections.abc.Mapping):
             and p.suffix.lower() in ('.csf', '.llf')
             and name_pattern.fullmatch(p.stem)
         ])
-
-        print(supported_files)
 
         if not supported_files:
             print(f"警告: 在目录 '{path}' 中未找到任何 .csf 或 .llf 文件。")
